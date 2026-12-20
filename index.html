@@ -74,9 +74,13 @@ main{position:relative;z-index:2;max-width:640px;margin:0 auto;padding:0 12px}
 #gring{position:fixed;z-index:4;width:116px;height:116px;margin:-58px 0 0 -58px;background:none;border:0;padding:0;box-shadow:none;min-height:0;display:none;cursor:pointer}
 #gring.on{display:block;animation:zoom .6s cubic-bezier(.3,1.6,.5,1) both}
 #gring b{top:auto;bottom:100%;margin:0 0 6px}
+#mute{position:fixed;left:12px;top:12px;z-index:11;width:44px;height:44px;min-height:0;padding:0;border-radius:50%;background:rgba(6,18,48,.55);border:1px solid rgba(255,207,77,.6);box-shadow:none;color:var(--gold);font-size:20px;line-height:1;display:none}
+#mute.on{display:block}
+#mute:active{transform:none}
 </style>
 <div id="sky"></div>
 <button id="wstar" type="button" aria-label="Πάτα εδώ"><span class="ring"></span><svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0 -12 L2.2 -2.2 L12 0 L2.2 2.2 L0 12 L-2.2 2.2 L-12 0 L-2.2 -2.2Z" fill="#fff"/><circle r="2.6" fill="#fff"/></svg><b>Πάτα εδώ</b></button>
+<button id="mute" type="button" aria-label="Μουσική: κλείσιμο">🔊</button>
 <button id="gring" type="button" aria-label="Πάτα εδώ για το δώρο"><span class="ring"></span><b>Πάτα εδώ</b></button>
 <main>
   <canvas id="tree3d" role="img" aria-label="Τρισδιάστατο στολισμένο χριστουγεννιάτικο δέντρο"></canvas>
@@ -371,7 +375,7 @@ function placeGiftRing(){if(!T3.screenOf)return;const p=T3.screenOf(new THREE.Ve
 T3.onResize=placeGiftRing;
 function askName(){gr.classList.remove('on');ask.classList.remove('off');ask.classList.add('on');setTimeout(()=>$('name').focus(),400)}
 ws.addEventListener('click',()=>{
-  if(ws.classList.contains('gone'))return;ws.classList.add('gone');chime();
+  if(ws.classList.contains('gone'))return;ws.classList.add('gone');startMusic();chime();
   const r=ws.getBoundingClientRect(),x0=r.left+r.width/2,y0=r.top+r.height/2,dx=innerWidth*.62,dy=innerHeight*.5,ang=Math.atan2(dy,dx)*180/Math.PI;
   const tail=document.createElement('span');tail.className='tail';tail.style.transform=`rotate(${ang}deg)`;ws.appendChild(tail);
   tail.animate([{width:'0px'},{width:'190px',offset:.4},{width:'240px'}],{duration:1500,fill:'forwards'});
@@ -385,6 +389,34 @@ ws.addEventListener('click',()=>{
   },1000);
 });
 gr.addEventListener('click',askName);
+// ---- soft background music: "Jingle Bells" (traditional, 1857), played on little bells ----
+const MUS={on:false,gain:null,next:0,i:0,muted:false};
+const NOTE={C4:261.63,D4:293.66,E4:329.63,F4:349.23,G4:392,A4:440,B4:493.88};
+const A1=[['E4',1],['E4',1],['E4',2],['E4',1],['E4',1],['E4',2],['E4',1],['G4',1],['C4',1.5],['D4',.5],['E4',4]];
+const MEL=[...A1,['F4',1],['F4',1],['F4',1.5],['F4',.5],['F4',1],['E4',1],['E4',1],['E4',.5],['E4',.5],['E4',1],['D4',1],['D4',1],['E4',1],['D4',2],['G4',2],
+  ...A1,['F4',1],['F4',1],['F4',1.5],['F4',.5],['F4',1],['E4',1],['E4',1],['E4',.5],['E4',.5],['G4',1],['G4',1],['F4',1],['D4',1],['C4',4]];
+const BASS=[130.81,130.81,130.81,130.81,174.61,130.81,146.83,196,130.81,130.81,130.81,130.81,174.61,130.81,196,130.81]; // one root per bar
+const BEAT=.42;
+let noiseBuf=null;
+function voice(a,f,t,d,type,vol){const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.015);g.gain.exponentialRampToValueAtTime(.0008,t+d);o.connect(g).connect(MUS.gain);o.start(t);o.stop(t+d+.05)}
+function bells(a,t){if(!noiseBuf){const n=a.sampleRate*.12;noiseBuf=a.createBuffer(1,n,a.sampleRate);const c=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)c[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}
+  const s=a.createBufferSource(),h=a.createBiquadFilter(),g=a.createGain();s.buffer=noiseBuf;h.type='highpass';h.frequency.value=6500;g.gain.value=.18;s.connect(h).connect(g).connect(MUS.gain);s.start(t)}
+function schedule(){const a=ac;if(!a||!MUS.on)return;
+  while(MUS.next<a.currentTime+.4){
+    const [n,len]=MEL[MUS.i],t=MUS.next,f=NOTE[n]*2;
+    voice(a,f,t,Math.min(1.4,len*BEAT*1.6),'sine',.32);voice(a,f*2,t,.35,'triangle',.05); // bell tone
+    // bass and sleigh bells keep the beat
+    const beatPos=MEL.slice(0,MUS.i).reduce((x,y)=>x+y[1],0);
+    for(let b=Math.ceil(beatPos);b<beatPos+len;b++){const bt=t+(b-beatPos)*BEAT;if(b%2===0)voice(a,BASS[Math.floor(b/4)%16],bt,BEAT*1.8,'triangle',.22);bells(a,bt)}
+    MUS.next+=len*BEAT;MUS.i=(MUS.i+1)%MEL.length;
+    if(MUS.i===0)MUS.next+=BEAT*2;
+  }}
+function startMusic(){const a=audio();if(!a||MUS.on)return;try{a.resume()}catch(e){}
+  MUS.gain=a.createGain();MUS.gain.gain.value=0;MUS.gain.connect(a.destination);MUS.gain.gain.linearRampToValueAtTime(.16,a.currentTime+2.5);
+  MUS.on=true;MUS.next=a.currentTime+.3;MUS.i=0;setInterval(schedule,100);$('mute').classList.add('on')}
+$('mute').addEventListener('click',()=>{if(!MUS.gain)return;MUS.muted=!MUS.muted;const t=ac.currentTime;MUS.gain.gain.cancelScheduledValues(t);MUS.gain.gain.setTargetAtTime(MUS.muted?0:.16,t,.15);
+  $('mute').textContent=MUS.muted?'🔇':'🔊';$('mute').setAttribute('aria-label',MUS.muted?'Μουσική: άνοιγμα':'Μουσική: κλείσιμο')});
+addEventListener('pointerdown',startMusic,{once:true});
 function jingle(){const a=audio();if(!a)return;const n=a.currentTime;for(let i=0;i<14;i++){const o=a.createOscillator(),g=a.createGain();o.type='triangle';o.frequency.value=[1568,1760,2093][i%3];const t=n+i*.28+Math.random()*.05;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.01);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g).connect(a.destination);o.start(t);o.stop(t+.3)}}
 let busy=false;
 async function play(name){
