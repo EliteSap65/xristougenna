@@ -171,33 +171,74 @@ if(T3.ok)try{
   // snowy ground
   const ground=new THREE.Mesh(new THREE.CylinderGeometry(3.7,3.9,.35,64),M(0xf3f7ff,{roughness:.95}));ground.position.y=-.18;S.add(ground);
   [[-2.1,.6,.8],[2.2,-.4,.7],[-1,-2.2,.6],[1.5,1.9,.5]].forEach(([x,z,r])=>{const m=new THREE.Mesh(new THREE.SphereGeometry(r,20,12),M(0xffffff,{roughness:1}));m.scale.y=.32;m.position.set(x,0,z);S.add(m)});
-  // tree
+  // tree: a real-looking fir with separate branches, needle tufts, shiny baubles, bead garland and twinkling lights
   const tree=new THREE.Group();S.add(tree);
-  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.28,.38,1,16),M(0x6b3f1f));trunk.position.y=.5;tree.add(trunk);
-  const tiers=[[2.15,1.9,1.45],[1.8,1.75,2.25],[1.45,1.6,3.0],[1.08,1.4,3.7],[.7,1.15,4.35]];
-  const greens=[0x0f5c30,0x13683a,0x177443,0x1b7f4b,0x208a53];
-  tiers.forEach(([r,h,y],i)=>{
-    const g=new THREE.ConeGeometry(r,h,40,4,true);const p=g.attributes.position;
-    for(let k=0;k<p.count;k++){const yy=p.getY(k);if(yy<-h/2+.01){const a=Math.atan2(p.getZ(k),p.getX(k));const f=1+.09*Math.sin(a*9);p.setX(k,p.getX(k)*f);p.setZ(k,p.getZ(k)*f);p.setY(k,yy-.08*Math.abs(Math.sin(a*9)))}}
-    g.computeVertexNormals();
-    const c=new THREE.Mesh(g,M(greens[i],{roughness:.75,side:THREE.DoubleSide}));c.position.y=y;tree.add(c);
-    const sn=new THREE.Mesh(new THREE.ConeGeometry(r*.5,h*.26,40),M(0xffffff,{roughness:1}));sn.position.y=y+h*.37;tree.add(sn);
-  });
-  // ornaments and twinkling lights
-  const oc=[0xe0233a,0xffcf4d,0x3aa0ff,0xc04dff,0xff7a2f,0xf4f4f4];
-  let k=0;
-  tiers.forEach(([r,h,y])=>{const n=Math.round(r*5);for(let i=0;i<n;i++){const a=i/n*Math.PI*2+y*1.7,yy=y-h*.28+Math.random()*h*.25,rr=r*(.5-(yy-y)/h)*.98+.02;
-    const col=oc[k++%oc.length];const m=new THREE.Mesh(new THREE.SphereGeometry(.15,20,14),M(col,{metalness:.55,roughness:.22,emissive:col,emissiveIntensity:.12}));
-    m.position.set(Math.cos(a)*rr,yy,Math.sin(a)*rr);tree.add(m)}});
-  const bulbs=[],lc=[0xffd25e,0xff5a6e,0x5ec8ff,0x9dff7a,0xff9cf0];
-  for(let i=0;i<120;i++){const p=i/120,yy=.75+p*3.9,R0=2.2*(1-p*.88),a=p*Math.PI*2*6.5;
-    const col=lc[i%5];const m=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),new THREE.MeshBasicMaterial({color:col}));
-    m.position.set(Math.cos(a)*(R0*.92),yy,Math.sin(a)*(R0*.92));tree.add(m);bulbs.push({m,col:new THREE.Color(col),ph:Math.random()*6})}
+  // soft reflections so the baubles shine
+  {const pm=new THREE.PMREMGenerator(R),es=new THREE.Scene();
+   es.add(new THREE.Mesh(new THREE.SphereGeometry(10,16,12),new THREE.MeshBasicMaterial({color:0x1b2c5a,side:THREE.BackSide})));
+   [[5,4,3,0xfff0c8],[-6,2,-2,0x9fc4ff],[0,7,-4,0xffffff],[3,-2,5,0xffb070]].forEach(([x,y,z,c])=>{const p=new THREE.Mesh(new THREE.PlaneGeometry(3,3),new THREE.MeshBasicMaterial({color:c,side:THREE.DoubleSide}));p.position.set(x,y,z);p.lookAt(0,0,0);es.add(p)});
+   S.environment=pm.fromScene(es,.04).texture}
+  const UP=new THREE.Vector3(0,1,0),dum=new THREE.Object3D(),col=new THREE.Color();
+  const H=5.3;let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+  // trunk
+  const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.05,.2,H-.2,12),M(0x5a3a1e,{roughness:.9}));trunk.position.y=(H-.2)/2;tree.add(trunk);
+  // lay out the branches in whorls
+  const branches=[];const levels=24;
+  for(let l=0;l<levels;l++){const f=l/(levels-1),y=.75+f*(H-1.15);const len=.28+1.72*Math.pow(1-f,1.05);const n=Math.max(5,Math.round(10-f*5));
+    for(let i=0;i<n;i++){const a=i/n*Math.PI*2+l*2.39+rnd()*.3,p=-.32+f*.22+(rnd()-.5)*.1;
+      const dir=new THREE.Vector3(Math.cos(a)*Math.cos(p),Math.sin(p),Math.sin(a)*Math.cos(p)).normalize();
+      branches.push({base:new THREE.Vector3(0,y,0),dir,len:len*(.88+rnd()*.24),side:new THREE.Vector3().crossVectors(dir,UP).normalize(),f})}}
+  const at=(b,s)=>b.base.clone().addScaledVector(b.dir,s*b.len).addScaledVector(UP,s*s*.22*b.len);
+  // woody branch stems
+  const stemG=new THREE.CylinderGeometry(.012,.035,1,5);stemG.translate(0,.5,0);stemG.rotateX(Math.PI/2);
+  const stems=new THREE.InstancedMesh(stemG,M(0x4a3018,{roughness:.9}),branches.length);
+  branches.forEach((b,i)=>{dum.position.copy(b.base);dum.lookAt(at(b,1));dum.scale.set(1,1,b.base.distanceTo(at(b,1)));dum.updateMatrix();stems.setMatrixAt(i,dum.matrix)});
+  tree.add(stems);
+  // needle tufts along every branch
+  const tuftG=new THREE.ConeGeometry(.075,.34,5,1,true);tuftG.translate(0,.17,0);tuftG.rotateX(Math.PI/2);
+  const tufts=[];
+  branches.forEach(b=>{const k=Math.max(5,Math.round(b.len*15));for(let j=0;j<k;j++){const s=.08+.92*j/(k-1),P=at(b,s);
+    for(const sd of[-1,1,-.4,.4]){
+      const tgt=P.clone().addScaledVector(b.dir,.5+(Math.abs(sd)<1?.4:0)).addScaledVector(b.side,sd*.8).addScaledVector(UP,(Math.abs(sd)<1?.45:.05)*(sd>0?1:-1)*.6+(rnd()-.5)*.3);
+      tufts.push({P,tgt,s,f:b.f,inner:s<.35})}}});
+  // a few inner tufts near the trunk so the tree looks full, not see-through
+  for(let i=0;i<700;i++){const y=.7+rnd()*(H-1.3),r=(.15+rnd()*.5)*(1-(y-.7)/(H-.7))*1.6,a=rnd()*6.283;const P=new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r);
+    tufts.push({P,tgt:P.clone().add(new THREE.Vector3(Math.cos(a),(rnd()-.6)*.6,Math.sin(a))),s:.2,f:(y-.7)/(H-.7),inner:true})}
+  const needles=new THREE.InstancedMesh(tuftG,new THREE.MeshStandardMaterial({roughness:.85,metalness:0,side:THREE.DoubleSide}),tufts.length);
+  tufts.forEach((t,i)=>{dum.position.copy(t.P);dum.lookAt(t.tgt);const sc=.75+rnd()*.5;dum.scale.set(sc,sc*.7,sc*(.9+rnd()*.4));dum.updateMatrix();needles.setMatrixAt(i,dum.matrix);
+    const snow=!t.inner&&t.s>.8&&rnd()<.07;
+    if(snow)col.setHSL(.58,.2,.86);else col.setHSL(.36+rnd()*.05,.38+rnd()*.22,t.inner?.045+rnd()*.035:.075+t.s*.07+rnd()*.05);needles.setColorAt(i,col)});
+  tree.add(needles);
+  // shiny baubles hanging on the branches
+  const bCols=[0xc8102e,0xd4a017,0xe9e9f2,0xb0122b,0xe0b84a,0x1d4fa8];
+  const bG=new THREE.SphereGeometry(1,20,14),capG=new THREE.CylinderGeometry(.25,.25,.35,8);
+  branches.forEach((b,i)=>{if(rnd()<.55)return;const s=.7+rnd()*.25,P=at(b,s);const r=(.1+rnd()*.06)*(1-b.f*.35);
+    const c=bCols[i%bCols.length];const m=new THREE.Mesh(bG,M(c,{metalness:.85,roughness:.18,envMapIntensity:1.4}));m.scale.setScalar(r);m.position.copy(P).add(new THREE.Vector3(0,-r-.05,0));tree.add(m);
+    const cap=new THREE.Mesh(capG,M(0xd9b65a,{metalness:.9,roughness:.3}));cap.scale.setScalar(r);cap.position.copy(m.position).add(new THREE.Vector3(0,r*.95,0));tree.add(cap)});
+  // golden bead garland in a spiral
+  const beadPts=[];for(let i=0;i<520;i++){const p=i/520,y=.85+p*(H-1.3),R0=(.28+1.72*Math.pow(1-p,1.05))*.78+.1,a=p*Math.PI*2*5.2;beadPts.push(new THREE.Vector3(Math.cos(a)*R0,y-Math.sin(i*.6)*.03,Math.sin(a)*R0))}
+  const beads=new THREE.InstancedMesh(new THREE.SphereGeometry(.028,8,6),M(0xe8c35a,{metalness:.9,roughness:.25}),beadPts.length);
+  beadPts.forEach((p,i)=>{dum.position.copy(p);dum.scale.setScalar(1);dum.rotation.set(0,0,0);dum.updateMatrix();beads.setMatrixAt(i,dum.matrix)});tree.add(beads);
+  // twinkling fairy lights: little bulbs plus a soft glow around each
+  const lights=[];branches.forEach(b=>{const k=Math.max(1,Math.round(b.len*2.2));for(let j=0;j<k;j++){const s=.5+rnd()*.45;lights.push(at(b,s).addScaledVector(UP,.05).addScaledVector(b.side,(rnd()-.5)*.3))}});
+  const lc=[0xfff1c0,0xffe08a,0xffd060,0xfff6dc,0xffb347];
+  const bulbM=new THREE.InstancedMesh(new THREE.SphereGeometry(.04,8,6),new THREE.MeshBasicMaterial(),lights.length);
+  const gpos=new Float32Array(lights.length*3),gcol=new Float32Array(lights.length*3),lph=[];
+  lights.forEach((p,i)=>{dum.position.copy(p);dum.updateMatrix();bulbM.setMatrixAt(i,dum.matrix);gpos.set([p.x,p.y,p.z],i*3);lph.push({ph:rnd()*6.283,sp:1.5+rnd()*2.5,c:new THREE.Color(lc[i%lc.length])})});
+  tree.add(bulbM);
+  const gc=document.createElement('canvas');gc.width=gc.height=64;{const x=gc.getContext('2d'),g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.25,'rgba(255,230,160,.6)');g.addColorStop(1,'rgba(255,200,100,0)');x.fillStyle=g;x.fillRect(0,0,64,64)}
+  const gg=new THREE.BufferGeometry();gg.setAttribute('position',new THREE.BufferAttribute(gpos,3));gg.setAttribute('color',new THREE.BufferAttribute(gcol,3));
+  const glowPts=new THREE.Points(gg,new THREE.PointsMaterial({size:.42,map:new THREE.CanvasTexture(gc),vertexColors:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));tree.add(glowPts);
+  function twinkle(t){lph.forEach((l,i)=>{const v=.25+Math.pow(Math.max(0,Math.sin(t*l.sp+l.ph)),2)*.95;col.copy(l.c).multiplyScalar(v);bulbM.setColorAt(i,col);gcol[i*3]=col.r;gcol[i*3+1]=col.g;gcol[i*3+2]=col.b});
+    bulbM.instanceColor.needsUpdate=true;gg.attributes.color.needsUpdate=true}
+  twinkle(0);
   // star on top
-  const sh=new THREE.Shape();for(let i=0;i<10;i++){const a=i/10*Math.PI*2+Math.PI/2,r=i%2?.17:.42;i?sh.lineTo(Math.cos(a)*r,Math.sin(a)*r):sh.moveTo(Math.cos(a)*r,Math.sin(a)*r)}
-  const star=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.1,bevelEnabled:true,bevelSize:.04,bevelThickness:.04,bevelSegments:2}),M(0xffd25e,{emissive:0xffb000,emissiveIntensity:.7,metalness:.6,roughness:.3}));
-  star.geometry.center();star.position.y=5.15;tree.add(star);
-  const glow=new THREE.PointLight(0xffd25e,1,4);glow.position.y=5.1;tree.add(glow);
+  const sh=new THREE.Shape();for(let i=0;i<10;i++){const a=i/10*Math.PI*2+Math.PI/2,r=i%2?.15:.36;i?sh.lineTo(Math.cos(a)*r,Math.sin(a)*r):sh.moveTo(Math.cos(a)*r,Math.sin(a)*r)}
+  const star=new THREE.Mesh(new THREE.ExtrudeGeometry(sh,{depth:.08,bevelEnabled:true,bevelSize:.035,bevelThickness:.035,bevelSegments:2}),M(0xffd25e,{emissive:0xffb000,emissiveIntensity:.8,metalness:.7,roughness:.25}));
+  star.geometry.center();star.position.y=H+.18;tree.add(star);
+  const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),color:0xffe7a0,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));halo.scale.set(1.6,1.6,1);halo.position.y=H+.18;tree.add(halo);
+  const glow=new THREE.PointLight(0xffd25e,1,4);glow.position.y=H+.1;tree.add(glow);
+  const bulbs=[];
   // the gift: an open-top box in its own layer, always drawn in front of the tree
   const S2=new THREE.Scene();
   S2.add(new THREE.HemisphereLight(0xcfe0ff,0x203060,.85));
@@ -309,7 +350,7 @@ if(T3.ok)try{
   const clk=new THREE.Clock(),bounce=t=>{const n=7.5625,d=2.75;if(t<1/d)return n*t*t;if(t<2/d)return n*(t-=1.5/d)*t+.75;if(t<2.5/d)return n*(t-=2.25/d)*t+.9375;return n*(t-=2.625/d)*t+.984375};
   (function loop(){if(T3.stop)return;requestAnimationFrame(loop);const t=clk.getElapsedTime(),now=performance.now();
     tree.rotation.y=t*.25;star.rotation.y=t*1.2;glow.intensity=.9+Math.sin(t*4)*.35;
-    bulbs.forEach(b=>{const v=.35+Math.max(0,Math.sin(t*3+b.ph))*.65;b.m.material.color.copy(b.col).multiplyScalar(v)});
+    twinkle(t);halo.material.opacity=.75+Math.sin(t*3)*.25;
     T3.updateSleigh(now,t);T3.updateSparks();
     if(gift.visible){const g=T3.gstate,p=Math.min(1,(now-g.t0)/1100);gift.position.y=g.h*(1-bounce(p));gift.rotation.y=.4+(1-p)*2.5;gift.scale.setScalar(.45+.55*Math.min(1,p*1.6));
       const q=g.tOpen?Math.max(0,Math.min(1,(now-g.tOpen)/600)):0,e=q*q*(3-2*q);lid.rotation.x=-e*2.3;lid.position.y=gh+Math.sin(q*Math.PI)*.3;inLight.intensity=e*2.2}
