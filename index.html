@@ -156,7 +156,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // ---- 3D tree ----
 const tc=$('tree3d');
 const T3={ok:!!window.THREE};
-if(T3.ok){
+if(T3.ok)try{
   const R=new THREE.WebGLRenderer({canvas:tc,antialias:true,alpha:true,preserveDrawingBuffer:true});R.autoClear=false;
   R.setPixelRatio(Math.min(devicePixelRatio,2));
   const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,.1,100);
@@ -310,7 +310,8 @@ if(T3.ok){
     if(gift.visible){const g=T3.gstate,p=Math.min(1,(now-g.t0)/1100);gift.position.y=g.h*(1-bounce(p));gift.rotation.y=.4+(1-p)*2.5;gift.scale.setScalar(.45+.55*Math.min(1,p*1.6));
       const q=g.tOpen?Math.max(0,Math.min(1,(now-g.tOpen)/600)):0,e=q*q*(3-2*q);lid.rotation.x=-e*2.3;lid.position.y=gh+Math.sin(q*Math.PI)*.3;inLight.intensity=e*2.2}
     R.clear();R.render(S,cam);R.clearDepth();R.render(S2,cam)})();
-}else{tc.style.display='none'}
+}catch(e){T3.ok=false;T3.gift=null;console.warn('3D not available',e)}
+if(!T3.ok)tc.style.display='none';
 const main=tc;
 
 // ---- title as wide as the line under it ----
